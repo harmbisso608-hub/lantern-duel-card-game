@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lantern Duel — a festival card battler</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+  body {
+    font-family: "Segoe UI", "Hiragino Sans", Arial, sans-serif;
+    background: radial-gradient(1200px 700px at 50% -10%, #2b2a6e 0%, #171736 55%, #0d0d24 100%);
+    color: #fff7e0; min-height: 100vh; overflow: hidden;
+  }
+  #app { max-width: 1280px; margin: 0 auto; padding: 10px 18px; position: relative; }
+  .lanterns { position: absolute; top: 0; left: 0; right: 0; display: flex;
+    justify-content: space-between; padding: 0 30px; pointer-events: none; z-index: 3; }
+  .lantern { font-size: 34px; filter: drop-shadow(0 0 14px #ffb347);
+    animation: sway 3.4s ease-in-out infinite alternate; transform-origin: top center; }
+  .lantern:nth-child(2n) { animation-delay: .7s; font-size: 26px; }
+  .lantern:nth-child(3n) { animation-delay: 1.3s; }
+  @keyframes sway { from { transform: rotate(-4deg); } to { transform: rotate(4deg); } }
+  .heroRow { display: flex; align-items: center; gap: 16px; padding: 26px 8px 4px; }
+  .hero { display: flex; align-items: center; gap: 12px; background: rgba(20,18,54,.82);
+    border: 2px solid #6b5ca5; border-radius: 16px; padding: 8px 18px 8px 10px;
+    box-shadow: 0 4px 18px rgba(0,0,0,.45); cursor: pointer; }
+  .hero.targetable { border-color: #ff5a5a; box-shadow: 0 0 22px #ff5a5a; }
+  .hero .face { font-size: 46px; line-height: 1; }
+  .hero .name { font-size: 20px; font-weight: 800; letter-spacing: .4px; }
+  .hero .sub { font-size: 13px; color: #c9c2ff; }
+  .hpBig { font-size: 44px; font-weight: 900; color: #ffd23f; margin-left: 8px;
+    text-shadow: 0 2px 0 #8a5a00, 0 0 18px rgba(255,180,0,.55); }
+  .hpBig small { font-size: 15px; color: #ffe9a8; }
+  .handBacks { display: flex; gap: 6px; margin-left: auto; }
+  .back { width: 52px; height: 74px; border-radius: 8px; border: 2px solid #ffb347;
+    background: repeating-linear-gradient(45deg, #3a2a7a 0 8px, #2b1f5e 8px 16px);
+    display: flex; align-items: center; justify-content: center; font-size: 26px;
+    box-shadow: 0 3px 8px rgba(0,0,0,.5); }
+  .board { display: flex; justify-content: center; gap: 14px; min-height: 168px;
+    align-items: center; margin: 6px 0; padding: 10px; border-radius: 18px;
+    background: linear-gradient(180deg, rgba(255,179,71,.10), rgba(255,179,71,.03));
+    border: 1px dashed rgba(255,201,102,.35); }
+  .board.enemy { background: linear-gradient(180deg, rgba(120,90,255,.12), rgba(120,90,255,.03));
+    border-color: rgba(160,140,255,.35); }
+  .emptyHint { color: #8f88c4; font-size: 16px; letter-spacing: 1px; }
+  .card { width: 128px; height: 176px; border-radius: 14px; position: relative; flex: none;
+    background: linear-gradient(165deg, #fff6dd, #ffe3ae 60%, #ffd18a);
+    color: #3a2403; border: 3px solid #b97e1e; box-shadow: 0 6px 16px rgba(0,0,0,.5);
+    padding: 8px; transition: transform .15s, box-shadow .15s; }
+  .card .cost { position: absolute; top: -10px; left: -10px; width: 40px; height: 40px;
+    border-radius: 50%; background: radial-gradient(circle at 35% 30%, #7dd8ff, #1c6dd9);
+    color: #fff; font-size: 24px; font-weight: 900; display: flex; align-items: center;
+    justify-content: center; border: 3px solid #fff; box-shadow: 0 2px 8px rgba(0,0,0,.5); z-index: 2; }
+  .card .art { font-size: 46px; text-align: center; line-height: 1.15;
+    background: radial-gradient(circle at 50% 40%, #fffdf4, #ffe9bd); border-radius: 10px;
+    border: 2px solid rgba(185,126,30,.4); padding: 2px 0; }
+  .card .cname { font-size: 15.5px; font-weight: 900; text-align: center; margin-top: 5px;
+    line-height: 1.1; min-height: 34px; }
+  .card .ctext { font-size: 12px; text-align: center; color: #6b4a12; line-height: 1.25; }
+  .card .stats { position: absolute; bottom: 6px; left: 8px; right: 8px;
+    display: flex; justify-content: space-between; }
+  .atk, .chp { width: 42px; height: 42px; border-radius: 50%; color: #fff;
+    font-size: 25px; font-weight: 900; display: flex; align-items: center; justify-content: center;
+    border: 3px solid #fff; box-shadow: 0 2px 8px rgba(0,0,0,.45); }
+  .atk { background: radial-gradient(circle at 35% 30%, #ff9a7a, #d92b1c); }
+  .chp { background: radial-gradient(circle at 35% 30%, #8dff9a, #159947); }
+  .chp.hurt { background: radial-gradient(circle at 35% 30%, #ffb37a, #d95f1c); }
+  .card.spell { background: linear-gradient(165deg, #e6dcff, #c9b3ff 60%, #a98aff);
+    border-color: #6b3fd9; color: #2a1160; }
+  .card.spell .ctext { color: #4a2a8a; }
+  .card.guard { border-color: #159947; box-shadow: 0 0 0 3px rgba(21,153,71,.45), 0 6px 16px rgba(0,0,0,.5); }
+  .card.sleepy { filter: saturate(.55) brightness(.88); }
+  .card.ready { box-shadow: 0 0 20px #ffd23f, 0 6px 16px rgba(0,0,0,.5); cursor: pointer; }
+  .card.selected { transform: translateY(-14px) scale(1.06); box-shadow: 0 0 28px #ff5a5a; }
+  .card.targetable { box-shadow: 0 0 24px #ff5a5a; cursor: crosshair; }
+  .badge { position: absolute; top: 6px; right: 6px; font-size: 11px; font-weight: 800;
+    background: #159947; color: #fff; border-radius: 8px; padding: 2px 7px; z-index: 2; }
+  .badge.zzz { background: #555; }
+  #hand { display: flex; justify-content: center; gap: 12px; min-height: 196px;
+    align-items: flex-end; padding: 14px 10px 4px; border-radius: 18px;
+    background: linear-gradient(180deg, rgba(255,210,63,.06), rgba(255,210,63,.16));
+    border: 1px solid rgba(255,210,63,.35); }
+  #hand .card { cursor: pointer; }
+  #hand .card:hover { transform: translateY(-16px) scale(1.05); z-index: 5; }
+  #hand .card.cant { filter: grayscale(.75) brightness(.75); cursor: not-allowed; }
+  #hand .card.cant:hover { transform: none; }
+  #mid { display: flex; align-items: center; gap: 18px; padding: 8px 6px; }
+  #msg { flex: 1; text-align: center; font-size: 21px; font-weight: 800; color: #ffe9a8;
+    text-shadow: 0 2px 8px rgba(0,0,0,.6); min-height: 28px; }
+  .meter { width: 250px; }
+  .meter .label { font-size: 13px; font-weight: 800; letter-spacing: 1px; color: #ffc966;
+    display: flex; justify-content: space-between; }
+  .bar { height: 18px; border-radius: 10px; background: rgba(255,255,255,.14);
+    border: 2px solid rgba(255,201,102,.6); overflow: hidden; margin-top: 3px; }
+  .fill { height: 100%; width: 0%; border-radius: 8px;
+    background: linear-gradient(90deg, #ff8a3d, #ffd23f); transition: width .4s;
+    box-shadow: 0 0 14px #ffb347; }
+  button { font: inherit; font-weight: 900; border: none; border-radius: 14px; cursor: pointer;
+    padding: 14px 26px; font-size: 19px; color: #3a2403;
+    background: linear-gradient(180deg, #ffd23f, #ff9d2e);
+    box-shadow: 0 5px 0 #b97e1e, 0 8px 18px rgba(0,0,0,.5); }
+  button:active { transform: translateY(3px); box-shadow: 0 2px 0 #b97e1e; }
+  button:disabled { filter: grayscale(.8) brightness(.7); cursor: not-allowed; }
+  #burstBtn { background: linear-gradient(180deg, #ff7ab8, #e83e8c); color: #fff;
+    box-shadow: 0 5px 0 #9c1c5c, 0 0 24px rgba(255,90,180,.65); display: none; }
+  .pips { font-size: 22px; letter-spacing: 3px; }
+  .overlay { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 18px; text-align: center;
+    background: radial-gradient(900px 600px at 50% 30%, rgba(64,52,160,.92), rgba(13,13,36,.97)); }
+  .overlay h1 { font-size: 92px; font-weight: 900; letter-spacing: 2px; color: #ffd23f;
+    text-shadow: 0 4px 0 #b97e1e, 0 0 44px rgba(255,170,0,.65); }
+  .overlay h2 { font-size: 30px; color: #ffe9a8; font-weight: 700; }
+  .overlay p { font-size: 19px; line-height: 1.65; color: #e8e2ff; max-width: 760px; }
+  .overlay .big { font-size: 84px; filter: drop-shadow(0 0 30px #ffb347); }
+  .overlay button { font-size: 27px; padding: 18px 54px; }
+  .hidden { display: none !important; }
+  #burstFx { position: fixed; inset: 0; z-index: 15; pointer-events: none; opacity: 0;
+    background: radial-gradient(circle at 50% 45%, rgba(255,220,120,.95), rgba(255,120,60,.55) 45%, transparent 75%); }
+  #burstFx.go { animation: burst 1.1s ease-out; }
+  @keyframes burst { 0% { opacity: 0; transform: scale(.6); } 25% { opacity: 1; }
+    100% { opacity: 0; transform: scale(1.5); } }
+  .floatDmg { position: fixed; z-index: 16; font-size: 44px; font-weight: 900; color: #ff5a5a;
+    text-shadow: 0 2px 0 #600, 0 0 16px rgba(255,0,0,.7); pointer-events: none;
+    animation: floatUp 1s ease-out forwards; }
+  @keyframes floatUp { to { transform: translateY(-70px); opacity: 0; } }
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="lanterns" id="lanterns"></div>
+  <div class="heroRow">
+    <div class="hero" id="enemyHero">
+      <div class="face">🦊</div>
+      <div><div class="name">Madame Kitsune</div><div class="sub">Festival rival · AI</div></div>
+      <div class="hpBig"><span id="enemyHp">30</span><small> HP</small></div>
+    </div>
+    <div class="handBacks" id="enemyHand"></div>
+  </div>
+  <div class="board enemy" id="enemyBoard"></div>
+  <div id="mid">
+    <div class="meter">
+      <div class="label"><span>🏮 LANTERN CHARGE</span><span id="chargeNum">0 / 6</span></div>
+      <div class="bar"><div class="fill" id="chargeFill"></div></div>
+    </div>
+    <div id="msg">Welcome to the festival.</div>
+    <button id="burstBtn">🎆 FESTIVAL BURST!</button>
+    <button id="endBtn">End Turn ▶</button>
+  </div>
+  <div class="board" id="myBoard"></div>
+  <div class="heroRow" style="padding-top:2px">
+    <div class="hero" id="myHero">
+      <div class="face">🧑‍🎨</div>
+      <div><div class="name">You, the Lantern Keeper</div>
+      <div class="sub">Energy <span class="pips" id="pips"></span> <span id="energyNum"></span></div></div>
+      <div class="hpBig"><span id="myHp">30</span><small> HP</small></div>
+    </div>
+    <div style="margin-left:auto;color:#c9c2ff;font-size:15px;text-align:right">
+      Turn <b id="turnNum">1</b> · Deck <b id="deckNum">20</b><br>
+      Keys: 1–5 play · E end turn · B burst
+    </div>
+  </div>
+  <div id="hand"></div>
+</div>
+
+<div class="overlay" id="titleScr">
+  <div class="big">🏮🦊🏮</div>
+  <h1>LANTERN DUEL</h1>
+  <h2>Out-light Madame Kitsune at the night festival</h2>
+  <p>Play cards with your energy, summon festival friends, and strike her
+     lanterns down from <b>30 HP</b> to zero. Unspent energy charges your
+     <b>Lantern Charge</b> meter — fill it for a screen-clearing
+     <b>Festival Burst</b>. Guard cards must be attacked first.</p>
+  <button id="startBtn">▶ Start the Duel</button>
+  <p style="font-size:15px;color:#a99fe0">Mouse or keyboard · 1–5 play a card · E end turn · B burst</p>
+</div>
+
+<div class="overlay hidden" id="endScr">
+  <div class="big" id="endEmoji">🏆</div>
+  <h1 id="endTitle">VICTORY!</h1>
+  <h2 id="endSub">The festival sky is yours.</h2>
+  <p id="endStats"></p>
+  <button id="againBtn">↻ Play Again</button>
+</div>
+<div id="burstFx"></div>
+
+<script>
+"use strict";
+// ---------- card pool: name, art, cost, atk, hp, kind, text ----------
+const POOL = [
+  ["Paper Crane",   "🕊️", 1, 2, 1, "minion", "Swift and brave."],
+  ["Mochi Sprite",  "🍡", 1, 1, 3, "minion", "Sweet, sticky, sturdy."],
+  ["Taiko Drummer", "🥁", 2, 3, 2, "minion", "Boom. Boom. Boom."],
+  ["Goldfish Guard","🐠", 2, 1, 5, "guard",  "GUARD. Attack me first!"],
+  ["Mask Dancer",   "🎭", 3, 4, 3, "minion", "Two faces, one plan."],
+  ["Stone Tanuki",  "🦝", 3, 2, 6, "guard",  "GUARD. A very round wall."],
+  ["Firefly Swarm", "✨", 3, 3, 3, "minion", "A thousand tiny lanterns."],
+  ["Sakura Archer", "🏹", 4, 5, 3, "minion", "Petals with aim."],
+  ["Koi Champion",  "🎏", 4, 4, 5, "minion", "Swims upstream. Always."],
+  ["Festival Dragon","🐲",6, 8, 7, "minion", "The sky itself applauds."],
+  ["Sparkler Bolt", "🎇", 2, 0, 0, "bolt",   "Deal 3 damage to the rival."],
+  ["Moon Cake",    "🥮", 2, 0, 0, "heal",   "Restore 6 HP to you."],
+  ["Wish Lantern", "🏮", 2, 0, 0, "draw",   "Draw 2 cards."],
+  ["Grand Finale", "🎆", 5, 0, 0, "finale", "Deal 4 damage to ALL rival friends."],
+];
+let uid = 0;
+function makeCard(def) {
+  return { id: ++uid, name: def[0], art: def[1], cost: def[2], atk: def[3],
+           hp: def[4], maxHp: def[4], kind: def[5], text: def[6], ready: false };
+}
+function buildDeck() {
+  const deck = [];
+  for (const def of POOL) { deck.push(makeCard(def)); deck.push(makeCard(def)); }
+  for (let i = deck.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [deck[i], deck[j]] = [deck[j], deck[i]];
+  }
+  return deck;
+}
+// ---------- state ----------
+let S;
+function newGame() {
+  S = { myHp: 30, enemyHp: 30, turn: 1, energy: 3, maxEnergy: 3, charge: 0,
+        myDeck: buildDeck(), enemyDeck: buildDeck(),
+        myHand: [], enemyHand: [], myBoard: [], enemyBoard: [],
+        selected: null, busy: false, over: false, played: 0 };
+  for (let i = 0; i < 4; i++) { draw(S.myHand, S.myDeck); draw(S.enemyHand, S.enemyDeck); }
+}
+function draw(hand, deck) { if (deck.length && hand.length < 7) hand.push(deck.pop()); }
+const $ = id => document.getElementById(id);
+function msg(t) { $("msg").textContent = t; }
+// ---------- rendering ----------
+function cardEl(c, where) {
+  const el = document.createElement("div");
+  el.className = "card" + (c.kind === "guard" ? " guard" : "")
+    + (["bolt","heal","draw","finale"].includes(c.kind) ? " spell" : "");
+  if (where === "board") {
+    if (!c.ready) el.classList.add("sleepy");
+    if (c.ready && S.selected !== c.id) el.classList.add("ready");
+    if (S.selected === c.id) el.classList.add("selected");
+  }
+  if (where === "hand" && c.cost > S.energy) el.classList.add("cant");
+  if (where === "enemyBoard" && S.selected) el.classList.add("targetable");
+  let badge = "";
+  if (c.kind === "guard") badge = '<div class="badge">🛡 GUARD</div>';
+  if (where === "board" && !c.ready) badge = '<div class="badge zzz">💤</div>';
+  const stats = c.atk > 0
+    ? `<div class="stats"><div class="atk">${c.atk}</div>`
+      + `<div class="chp${c.hp < c.maxHp ? " hurt" : ""}">${c.hp}</div></div>` : "";
+  el.innerHTML = `<div class="cost">${c.cost}</div>${badge}`
+    + `<div class="art">${c.art}</div><div class="cname">${c.name}</div>`
+    + `<div class="ctext">${c.text}</div>${stats}`;
+  el.title = c.name;
+  return el;
+}
+function render() {
+  $("myHp").textContent = Math.max(0, S.myHp);
+  $("enemyHp").textContent = Math.max(0, S.enemyHp);
+  $("turnNum").textContent = S.turn;
+  $("deckNum").textContent = S.myDeck.length;
+  $("energyNum").textContent = S.energy + " / " + S.maxEnergy;
+  $("pips").textContent = "●".repeat(S.energy) + "○".repeat(S.maxEnergy - S.energy);
+  $("chargeNum").textContent = S.charge + " / 6";
+  $("chargeFill").style.width = (S.charge / 6 * 100) + "%";
+  $("burstBtn").style.display = S.charge >= 6 && !S.over ? "block" : "none";
+  $("endBtn").disabled = S.busy || S.over;
+  $("enemyHero").classList.toggle("targetable", !!S.selected);
+  const eh = $("enemyHand"); eh.innerHTML = "";
+  for (let i = 0; i < S.enemyHand.length; i++) {
+    const b = document.createElement("div"); b.className = "back"; b.textContent = "🏮";
+    eh.appendChild(b);
+  }
+  const eb = $("enemyBoard"); eb.innerHTML = "";
+  if (!S.enemyBoard.length) eb.innerHTML = '<div class="emptyHint">— Madame Kitsune\'s row —</div>';
+  for (const c of S.enemyBoard) {
+    const el = cardEl(c, "enemyBoard");
+    el.onclick = () => attackTarget(c);
+    eb.appendChild(el);
+  }
+  const mb = $("myBoard"); mb.innerHTML = "";
+  if (!S.myBoard.length) mb.innerHTML = '<div class="emptyHint">— your festival row: play a friend from your hand —</div>';
+  for (const c of S.myBoard) {
+    const el = cardEl(c, "board");
+    el.onclick = () => selectAttacker(c);
+    mb.appendChild(el);
+  }
+  const hand = $("hand"); hand.innerHTML = "";
+  S.myHand.forEach((c, i) => {
+    const el = cardEl(c, "hand");
+    el.onclick = () => playCard(i);
+    hand.appendChild(el);
+  });
+}
+function floatDmg(text, x, y) {
+  const d = document.createElement("div");
+  d.className = "floatDmg"; d.textContent = text;
+  d.style.left = x + "px"; d.style.top = y + "px";
+  document.body.appendChild(d);
+  setTimeout(() => d.remove(), 1050);
+}
+function heroPos(id) {
+  const r = $(id).getBoundingClientRect();
+  return [r.left + r.width / 2 - 20, r.top];
+}
+// ---------- player actions ----------
+function playCard(i) {
+  if (S.busy || S.over) return;
+  const c = S.myHand[i];
+  if (!c) return;
+  if (c.cost > S.energy) { msg("Not enough energy for " + c.name + " (needs " + c.cost + ")."); return; }
+  if (c.atk > 0 && S.myBoard.length >= 5) { msg("Your row is full (5 friends)."); return; }
+  S.energy -= c.cost;
+  S.myHand.splice(i, 1);
+  S.played++;
+  resolveCard(c, true);
+  render(); checkEnd();
+}
+function resolveCard(c, mine) {
+  if (c.atk > 0) {
+    c.ready = false;
+    (mine ? S.myBoard : S.enemyBoard).push(c);
+    msg((mine ? "You summon " : "Kitsune summons ") + c.art + " " + c.name + "!");
+  } else if (c.kind === "bolt") {
+    if (mine) { S.enemyHp -= 3; floatDmg("-3", ...heroPos("enemyHero")); }
+    else { S.myHp -= 3; floatDmg("-3", ...heroPos("myHero")); }
+    msg("🎇 Sparkler Bolt! 3 damage!");
+  } else if (c.kind === "heal") {
+    if (mine) S.myHp = Math.min(30, S.myHp + 6); else S.enemyHp = Math.min(30, S.enemyHp + 6);
+    msg("🥮 Moon Cake restores 6 HP.");
+  } else if (c.kind === "draw") {
+    if (mine) { draw(S.myHand, S.myDeck); draw(S.myHand, S.myDeck); }
+    else { draw(S.enemyHand, S.enemyDeck); draw(S.enemyHand, S.enemyDeck); }
+    msg("🏮 Wish Lantern: draw 2 cards.");
+  } else if (c.kind === "finale") {
+    const foes = mine ? S.enemyBoard : S.myBoard;
+    for (const f of foes) f.hp -= 4;
+    msg("🎆 GRAND FINALE! 4 damage to every rival friend!");
+    sweep();
+  }
+}
+function sweep() {
+  S.myBoard = S.myBoard.filter(c => c.hp > 0);
+  S.enemyBoard = S.enemyBoard.filter(c => c.hp > 0);
+}
+function selectAttacker(c) {
+  if (S.busy || S.over) return;
+  if (!c.ready) { msg(c.name + " is still waking up 💤 — ready next turn."); return; }
+  S.selected = S.selected === c.id ? null : c.id;
+  msg(S.selected ? c.art + " " + c.name + " attacks! Pick a target above."
+                 : "Attack cancelled.");
+  render();
+}
+function attackTarget(target) {
+  if (!S.selected || S.busy || S.over) return;
+  const guards = S.enemyBoard.filter(c => c.kind === "guard");
+  if (guards.length && target.kind !== "guard") {
+    msg("🛡 A GUARD blocks the way — attack the guard first!"); return;
+  }
+  const atk = S.myBoard.find(c => c.id === S.selected);
+  if (!atk) return;
+  target.hp -= atk.atk;
+  atk.hp -= target.atk;
+  atk.ready = false;
+  S.selected = null;
+  msg(atk.art + " " + atk.name + " hits " + target.name + " for " + atk.atk + "!");
+  sweep(); render(); checkEnd();
+}
+$("enemyHero").onclick = () => {
+  if (!S.selected || S.busy || S.over) return;
+  if (S.enemyBoard.some(c => c.kind === "guard")) {
+    msg("🛡 A GUARD blocks the way — attack the guard first!"); return;
+  }
+  const atk = S.myBoard.find(c => c.id === S.selected);
+  if (!atk) return;
+  S.enemyHp -= atk.atk;
+  floatDmg("-" + atk.atk, ...heroPos("enemyHero"));
+  atk.ready = false;
+  S.selected = null;
+  msg(atk.art + " " + atk.name + " strikes Madame Kitsune for " + atk.atk + "!");
+  render(); checkEnd();
+};
+$("burstBtn").onclick = () => {
+  if (S.charge < 6 || S.busy || S.over) return;
+  S.charge = 0;
+  const fx = $("burstFx");
+  fx.classList.remove("go"); void fx.offsetWidth; fx.classList.add("go");
+  for (const f of S.enemyBoard) f.hp -= 6;
+  S.enemyHp -= 6;
+  floatDmg("-6 🎆", ...heroPos("enemyHero"));
+  msg("🎆 FESTIVAL BURST! 6 damage to Kitsune and all her friends!");
+  sweep(); render(); checkEnd();
+};
+// ---------- turns ----------
+$("endBtn").onclick = endTurn;
+function endTurn() {
+  if (S.busy || S.over) return;
+  S.charge = Math.min(6, S.charge + S.energy);
+  S.selected = null;
+  S.busy = true;
+  msg("Madame Kitsune's turn…");
+  render();
+  setTimeout(aiTurn, 650);
+}
+function aiTurn() {
+  let energy = Math.min(6, 2 + S.turn);
+  // play the most expensive affordable cards first
+  let guard = 0;
+  while (guard++ < 8) {
+    const opts = S.enemyHand.filter(c => c.cost <= energy
+      && (c.atk === 0 || S.enemyBoard.length < 5));
+    if (!opts.length) break;
+    opts.sort((a, b) => b.cost - a.cost);
+    const c = opts[0];
+    energy -= c.cost;
+    S.enemyHand.splice(S.enemyHand.indexOf(c), 1);
+    resolveCard(c, false);
+    if (checkEnd()) return;
+  }
+  // attack: guards first, else face; trade up when profitable
+  for (const c of [...S.enemyBoard]) {
+    if (!c.ready || S.over) continue;
+    const myGuards = S.myBoard.filter(m => m.kind === "guard");
+    let target = myGuards[0] || null;
+    if (!target) {
+      target = S.myBoard.find(m => m.atk >= 4 && c.hp > m.atk) || null;
+    }
+    if (target) {
+      target.hp -= c.atk; c.hp -= target.atk;
+      msg("🦊 " + c.name + " attacks your " + target.name + "!");
+    } else {
+      S.myHp -= c.atk;
+      floatDmg("-" + c.atk, ...heroPos("myHero"));
+      msg("🦊 " + c.name + " strikes you for " + c.atk + "!");
+    }
+    c.ready = false;
+    sweep();
+    if (checkEnd()) return;
+  }
+  // start player turn
+  S.turn++;
+  S.maxEnergy = Math.min(6, 2 + S.turn);
+  S.energy = S.maxEnergy;
+  for (const c of S.myBoard) c.ready = true;
+  for (const c of S.enemyBoard) c.ready = true;
+  draw(S.myHand, S.myDeck);
+  draw(S.enemyHand, S.enemyDeck);
+  if (!S.myDeck.length && !S.myHand.length) S.myHp -= 2;
+  if (!S.enemyDeck.length && !S.enemyHand.length) S.enemyHp -= 2;
+  S.busy = false;
+  msg("Turn " + S.turn + " — your move, Lantern Keeper!");
+  render(); checkEnd();
+}
+function checkEnd() {
+  if (S.over) return true;
+  if (S.enemyHp <= 0 || S.myHp <= 0) {
+    S.over = true;
+    const won = S.enemyHp <= 0;
+    $("endEmoji").textContent = won ? "🏆🎆🏮" : "🦊🌧️";
+    $("endTitle").textContent = won ? "VICTORY!" : "DEFEAT";
+    $("endSub").textContent = won
+      ? "Madame Kitsune bows. The festival sky is yours!"
+      : "Kitsune's lanterns burn brighter tonight. Try again!";
+    $("endStats").textContent = "Finished on turn " + S.turn + " · cards played "
+      + S.played + " · your HP " + Math.max(0, S.myHp)
+      + " vs Kitsune " + Math.max(0, S.enemyHp);
+    setTimeout(() => $("endScr").classList.remove("hidden"), 700);
+    render();
+    return true;
+  }
+  return false;
+}
+// ---------- boot, keys, staged screenshots ----------
+const lanternRow = $("lanterns");
+for (let i = 0; i < 9; i++) {
+  const l = document.createElement("div");
+  l.className = "lantern"; l.textContent = i % 2 ? "🏮" : "🎐";
+  lanternRow.appendChild(l);
+}
+function start() {
+  $("titleScr").classList.add("hidden");
+  $("endScr").classList.add("hidden");
+  newGame();
+  msg("Turn 1 — play a card from your hand!");
+  render();
+}
+$("startBtn").onclick = start;
+$("againBtn").onclick = start;
+document.addEventListener("keydown", e => {
+  if (!$("titleScr").classList.contains("hidden")) {
+    if (e.key === "Enter" || e.key === " ") start();
+    return;
+  }
+  if (e.key >= "1" && e.key <= "5") playCard(Number(e.key) - 1);
+  else if (e.key === "e" || e.key === "E") endTurn();
+  else if (e.key === "b" || e.key === "B") $("burstBtn").click();
+});
+newGame(); render();
+// ?shot=title|play|burst|win stages a deterministic scene for screenshots.
+const shot = new URLSearchParams(location.search).get("shot");
+if (shot && shot !== "title") {
+  $("titleScr").classList.add("hidden");
+  const pick = n => makeCard(POOL.find(p => p[0] === n));
+  S.turn = 5; S.maxEnergy = 6; S.energy = 4; S.myHp = 24; S.enemyHp = 19;
+  S.charge = shot === "burst" ? 6 : 4;
+  S.enemyBoard = [pick("Stone Tanuki"), pick("Mask Dancer"), pick("Paper Crane")];
+  S.enemyBoard[1].hp = 2;
+  S.myBoard = [pick("Koi Champion"), pick("Goldfish Guard"), pick("Taiko Drummer")];
+  for (const c of S.myBoard) c.ready = true;
+  S.myHand = [pick("Festival Dragon"), pick("Sparkler Bolt"),
+              pick("Wish Lantern"), pick("Sakura Archer")];
+  S.enemyHand = [pick("Mochi Sprite"), pick("Mochi Sprite"), pick("Mochi Sprite")];
+  S.played = 9;
+  if (shot === "burst") {
+    msg("🎆 FESTIVAL BURST ready! Lantern Charge is FULL!");
+    const fx = $("burstFx"); fx.classList.add("go");
+    fx.style.opacity = ".55";
+  } else if (shot === "win") {
+    S.enemyHp = 0; S.myHp = 17;
+    msg("🏆 Madame Kitsune's last lantern goes out!");
+    checkEnd();
+    $("endScr").classList.remove("hidden");
+  } else {
+    msg("Turn 5 — your Koi Champion is ready. Strike! ⚔️");
+    S.selected = S.myBoard[0].id;
+  }
+  render();
+  if (shot === "win") $("endScr").classList.remove("hidden");
+}
+</script>
+</body>
+</html>
